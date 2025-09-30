@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Todo App - Supabase Demo</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+        }
+        h1 {
+            color: #333;
+            margin-bottom: 10px;
+            text-align: center;
+        }
+        .subtitle {
+            text-align: center;
+            color: #666;
+            margin-bottom: 30px;
+            font-size: 14px;
+        }
+        .config-section {
+            background: #f5f5f5;
+            padding: 15px;
+            border-radius: 5px;
+            margin-bottom: 20px;
+        }
+        .config-section h3 {
+            color: #333;
+            margin-bottom: 10px;
+            font-size: 16px;
+        }
+        input[type="text"], input[type="url"] {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            font-size: 14px;
+            margin-bottom: 10px;
+        }
+        .form-group {
+            margin-bottom: 20px;
+        }
+        .input-group {
+            display: flex;
+            gap: 10px;
+        }
+        .input-group input {
+            flex: 1;
+        }
+        button {
+            background: #667eea;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: background 0.3s;
+        }
+        button:hover {
+            background: #5568d3;
+        }
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        .todo-list {
+            margin-top: 30px;
+        }
+        .todo-item {
+            background: #f9f9f9;
+            padding: 15px;
+            margin-bottom: 10px;
+            border-radius: 5px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-left: 4px solid #667eea;
+        }
+        .todo-item.completed {
+            border-left-color: #4caf50;
+            opacity: 0.7;
+        }
+        .todo-content {
+            flex: 1;
+        }
+        .todo-task {
+            font-size: 16px;
+            color: #333;
+            margin-bottom: 5px;
+        }
+        .todo-item.completed .todo-task {
+            text-decoration: line-through;
+            color: #999;
+        }
+        .todo-meta {
+            font-size: 12px;
+            color: #999;
+        }
+        .todo-actions {
+            display: flex;
+            gap: 10px;
+        }
+        .btn-small {
+            padding: 6px 12px;
+            font-size: 12px;
+        }
+        .btn-success {
+            background: #4caf50;
+        }
+        .btn-success:hover {
+            background: #45a049;
+        }
+        .btn-danger {
+            background: #f44336;
+        }
+        .btn-danger:hover {
+            background: #da190b;
+        }
+        .loading {
+            text-align: center;
+            color: #666;
+            padding: 20px;
+        }
+        .empty {
+            text-align: center;
+            color: #999;
+            padding: 40px;
+            font-style: italic;
+        }
+        .error {
+            background: #ffebee;
+            color: #c62828;
+            padding: 10px;
+            border-radius: 5px;
+            margin-bottom: 20px;
+        }
+        .success {
+            background: #e8f5e9;
+            color: #2e7d32;
+            padding: 10px;
+            border-radius: 5px;
+            margin-bottom: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>📝 Todo App</h1>
+        <p class="subtitle">Supabase + Deno Edge Functions Demo</p>
+
+        <!-- Hidden config - change in code if needed -->
+        <input type="hidden" id="apiUrl" value="https://gxlztzmyddhqibjoayrn.supabase.co/functions/v1">
+        <input type="hidden" id="apiKey" value="">
+
+        <div id="message"></div>
+
+        <div class="form-group">
+            <div class="input-group">
+                <input type="text" id="todoInput" placeholder="Nhập task mới...">
+                <button onclick="createTodo()">Thêm Todo</button>
+            </div>
+        </div>
+
+        <button onclick="loadTodos()" style="width: 100%; margin-bottom: 20px;">🔄 Tải lại danh sách</button>
+
+        <div class="todo-list" id="todoList">
+            <div class="loading">Đang tải...</div>
+        </div>
+    </div>
+
+    <script>
+        const API_URL = () => document.getElementById('apiUrl').value.replace(/\/$/, '');
+        const API_KEY = () => document.getElementById('apiKey').value;
+
+        function showMessage(message, type = 'success') {
+            const messageDiv = document.getElementById('message');
+            messageDiv.className = type;
+            messageDiv.textContent = message;
+            setTimeout(() => {
+                messageDiv.textContent = '';
+                messageDiv.className = '';
+            }, 3000);
+        }
+
+        async function fetchAPI(endpoint, options = {}) {
+            const headers = {
+                'Content-Type': 'application/json',
+                ...options.headers
+            };
+
+            const apiKey = API_KEY();
+            if (apiKey) {
+                headers['Authorization'] = `Bearer ${apiKey}`;
+            }
+
+            const response = await fetch(`${API_URL()}${endpoint}`, {
+                ...options,
+                headers
+            });
+
+            if (!response.ok) {
+                const error = await response.json().catch(() => ({}));
+                throw new Error(error.error || error.message || 'Request failed');
+            }
+
+            return response.json();
+        }
+
+        async function loadTodos() {
+            const todoList = document.getElementById('todoList');
+            todoList.innerHTML = '<div class="loading">Đang tải...</div>';
+
+            try {
+                const data = await fetchAPI('/get-todos');
+                displayTodos(data.todos || []);
+            } catch (error) {
+                todoList.innerHTML = `<div class="error">❌ Lỗi: ${error.message}</div>`;
+            }
+        }
+
+        function displayTodos(todos) {
+            const todoList = document.getElementById('todoList');
+
+            if (todos.length === 0) {
+                todoList.innerHTML = '<div class="empty">Chưa có todo nào. Hãy thêm todo đầu tiên!</div>';
+                return;
+            }
+
+            todoList.innerHTML = todos.map(todo => `
+                <div class="todo-item ${todo.is_complete ? 'completed' : ''}">
+                    <div class="todo-content">
+                        <div class="todo-task">${escapeHtml(todo.task)}</div>
+                        <div class="todo-meta">ID: ${todo.id} | ${new Date(todo.inserted_at).toLocaleString('vi-VN')}</div>
+                    </div>
+                    <div class="todo-actions">
+                        ${!todo.is_complete ?
+                            `<button class="btn-small btn-success" onclick="toggleTodo(${todo.id}, true)">✓ Hoàn thành</button>` :
+                            `<button class="btn-small" onclick="toggleTodo(${todo.id}, false)">↺ Chưa xong</button>`
+                        }
+                        <button class="btn-small btn-danger" onclick="deleteTodo(${todo.id})">🗑️ Xóa</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        async function createTodo() {
+            const input = document.getElementById('todoInput');
+            const task = input.value.trim();
+
+            if (!task) {
+                showMessage('Vui lòng nhập task!', 'error');
+                return;
+            }
+
+            const todoList = document.getElementById('todoList');
+            const originalContent = todoList.innerHTML;
+            todoList.innerHTML = '<div class="loading">⏳ Đang thêm todo...</div>';
+
+            try {
+                await fetchAPI('/create-todo', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        task: task,
+                        is_complete: false
+                    })
+                });
+
+                input.value = '';
+                showMessage('✓ Đã thêm todo!');
+                await loadTodos();
+            } catch (error) {
+                todoList.innerHTML = originalContent;
+                showMessage(`❌ Lỗi: ${error.message}`, 'error');
+            }
+        }
+
+        async function toggleTodo(id, isComplete) {
+            const todoList = document.getElementById('todoList');
+            const originalContent = todoList.innerHTML;
+            todoList.innerHTML = '<div class="loading">⏳ Đang cập nhật...</div>';
+
+            try {
+                await fetchAPI('/update-todo', {
+                    method: 'PUT',
+                    body: JSON.stringify({
+                        id: id,
+                        is_complete: isComplete
+                    })
+                });
+
+                showMessage('✓ Đã cập nhật!');
+                await loadTodos();
+            } catch (error) {
+                todoList.innerHTML = originalContent;
+                showMessage(`❌ Lỗi: ${error.message}`, 'error');
+            }
+        }
+
+        async function deleteTodo(id) {
+            if (!confirm('Bạn có chắc muốn xóa todo này?')) {
+                return;
+            }
+
+            const todoList = document.getElementById('todoList');
+            const originalContent = todoList.innerHTML;
+            todoList.innerHTML = '<div class="loading">⏳ Đang xóa...</div>';
+
+            try {
+                await fetchAPI('/delete-todo', {
+                    method: 'DELETE',
+                    body: JSON.stringify({ id: id })
+                });
+
+                showMessage('✓ Đã xóa!');
+                await loadTodos();
+            } catch (error) {
+                todoList.innerHTML = originalContent;
+                showMessage(`❌ Lỗi: ${error.message}`, 'error');
+            }
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // Cho phép Enter để thêm todo
+        document.getElementById('todoInput').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                createTodo();
+            }
+        });
+
+        // Load todos khi trang vừa load
+        loadTodos();
+    </script>
+</body>
+</html>

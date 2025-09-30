@@ -1,0 +1,25 @@
+{
+  "name": "supa-todo",
+  "version": "1.0.0",
+  "description": "Todo app with Supabase Edge Functions and Deno runtime",
+  "main": "index.html",
+  "scripts": {
+    "start": "supabase start",
+    "stop": "supabase stop",
+    "serve": "supabase functions serve",
+    "deploy": "supabase functions deploy"
+  },
+  "keywords": [
+    "supabase",
+    "deno",
+    "edge-functions",
+    "todo",
+    "postgresql"
+  ],
+  "author": "",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/DWcoco08/supa-todo.git"
+  }
+}
